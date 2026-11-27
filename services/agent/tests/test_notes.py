@@ -1,7 +1,15 @@
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from tidyai_agent.notes import apply_note_ops, note_ops_from_answer, parse_ops_payload
+from tidyai_agent.notes import (
+    MAX_OPS,
+    NOTE_COVERAGE_TARGET,
+    NOTE_SYSTEM,
+    apply_note_ops,
+    note_ops_from_answer,
+    ops_text_coverage,
+    parse_ops_payload,
+)
 from tidyai_agent.stream import ProviderError
 
 
@@ -19,6 +27,24 @@ class ParseTests(unittest.TestCase):
     def test_reads_fenced_json(self):
         ops = parse_ops_payload('```json\n{"ops":[{"op":"delete","blockId":"b"}]}\n```')
         self.assertEqual(ops[0]["op"], "delete")
+
+
+class CoverageTests(unittest.TestCase):
+    def test_prompt_and_cap_target_dense_notes(self):
+        self.assertGreaterEqual(MAX_OPS, 40)
+        self.assertGreaterEqual(NOTE_COVERAGE_TARGET, 0.7)
+        self.assertIn("70%", NOTE_SYSTEM)
+
+    def test_ops_text_coverage_counts_overlap(self):
+        answer = "Torque is r cross F. Moment arm matters for rotation."
+        sparse = [{"op": "insert", "payload": {"text": "Torque turns."}}]
+        dense = [
+            {"op": "insert", "payload": {"text": "Torque is r cross F."}},
+            {"op": "insert", "payload": {"text": "Moment arm matters for rotation."}},
+            {"op": "insert", "type": "equation", "payload": {"latex": "\\tau = r F"}},
+        ]
+        self.assertLess(ops_text_coverage(sparse, answer), NOTE_COVERAGE_TARGET)
+        self.assertGreaterEqual(ops_text_coverage(dense, answer), NOTE_COVERAGE_TARGET)
 
 
 class ApplyTests(unittest.TestCase):

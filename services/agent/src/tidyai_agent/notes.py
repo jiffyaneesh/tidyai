@@ -14,14 +14,18 @@ from collections.abc import Callable
 from tidyai_agent.stream import ProviderError, complete_chat
 from tidyai_agent.turn import BLOCK_TYPES, validate_note_op
 
-MAX_OPS = 20
+MAX_OPS = 40
 MAX_DEPTH = 3
 _MAX_TEXT = 8_000
 _PAGE_CAP = 12_000
+# Soft target: note text should keep most of the tutor answer (filler/chatty bits can drop).
+NOTE_COVERAGE_TARGET = 0.7
 
 STUDY_SYSTEM = (
     "You are a study tutor. Explain clearly in markdown. "
-    "Use $$ for display math and $ for inline math. Do not emit HTML."
+    "Inline math uses $...$ (example: $E=mc^2$). "
+    "Display math must sit alone on its own lines as a $$ block:\n$$\nE=mc^2\n$$\n"
+    "Do not emit HTML. Prefer headings, short paragraphs, lists, and tables when they help study later."
 )
 
 NOTE_SYSTEM = """You update study notes after a tutor answer. Return JSON only, no markdown fence.
@@ -33,11 +37,14 @@ Allowed types: paragraph, heading, bulleted_list_item, numbered_list_item, to_do
 paragraph, callout, toggle, and list items use {"text":"..."}.
 heading uses {"text":"...","level":1|2|3}.
 to_do uses {"text":"...","checked":false}.
-equation uses {"latex":"..."}.
+equation uses {"latex":"..."} (no $ delimiters inside).
 table uses {"rows":[["cell"]]}.
 child_page uses {"title":"..."} and creates a page. Do not invent page or block ids.
-Prefer replace when the answer corrects an existing block. Use at most 20 ops.
-For a fresh page with no blocks, insert the key facts as short paragraphs under the current page.
+
+Coverage: keep at least ~70% of the answer's substance in notes. Drop only greetings, hedges, and "as I mentioned" filler.
+Structure: start with a heading when the page is empty or the topic is new. Then short paragraphs, lists for steps/properties, equation blocks for formulas, tables when the answer has a grid.
+Prefer replace when the answer corrects an existing block. Use at most 40 ops.
+Split long prose into several paragraph/list blocks rather than one huge paragraph.
 If the answer adds nothing worth keeping, return {"ops":[]}."""
 
 
@@ -56,7 +63,8 @@ def note_messages(*, outline: str, answer: str) -> list[dict]:
         {
             "role": "user",
             "content": (
-                f"Outline:\n{outline[:_PAGE_CAP]}\n\nAnswer:\n{answer[:_PAGE_CAP]}\n\nReturn JSON."
+                f"Outline:\n{outline[:_PAGE_CAP]}\n\nAnswer:\n{answer[:_PAGE_CAP]}\n\n"
+                "Return JSON ops that capture ~70%+ of this answer as durable study notes."
             ),
         },
     ]
@@ -185,7 +193,7 @@ def apply_note_ops(
     project_id: str,
     new_id: Callable[[], str],
 ) -> dict:
-    """Copy pages and blocks, apply up to 20 ops, skip the ones that do not fit."""
+    """Copy pages and blocks, apply up to MAX_OPS ops, skip the ones that do not fit."""
     next_pages = [dict(page) for page in pages]
     next_blocks = [dict(block) for block in blocks]
     pages_by_id = {page["id"]: page for page in next_pages}
@@ -206,13 +214,43 @@ def apply_note_ops(
         except ValueError as exc:
             skipped.append(str(exc))
     if len(ops) > MAX_OPS:
-        skipped.append("ignored note ops past the first 20")
+        skipped.append(f"ignored note ops past the first {MAX_OPS}")
     return {
         "pages": next_pages,
         "blocks": next_blocks,
         "touchedPageIds": touched,
         "skipped": skipped,
     }
+
+
+def ops_text_coverage(ops: list[dict], answer: str) -> float:
+    """Rough substance share kept in note ops. Used by tests; not a gate at runtime."""
+    answer_words = _words(answer)
+    if not answer_words:
+        return 1.0
+    kept = " ".join(_op_text(op) for op in ops if isinstance(op, dict))
+    kept_words = _words(kept)
+    if not kept_words:
+        return 0.0
+    overlap = sum(1 for word in answer_words if word in kept_words)
+    return overlap / len(answer_words)
+
+
+def _words(text: str) -> set[str]:
+    return {token for token in re.findall(r"[a-z0-9]+", text.lower()) if len(token) > 2}
+
+
+def _op_text(op: dict) -> str:
+    payload = op.get("payload")
+    if not isinstance(payload, dict):
+        return ""
+    parts = [str(payload.get("text") or ""), str(payload.get("latex") or ""), str(payload.get("title") or "")]
+    rows = payload.get("rows")
+    if isinstance(rows, list):
+        for row in rows:
+            if isinstance(row, list):
+                parts.extend(str(cell) for cell in row)
+    return " ".join(parts)
 
 
 def _apply_one(op, pages_by_id, pages, blocks, project_id, new_id, touch) -> None:
