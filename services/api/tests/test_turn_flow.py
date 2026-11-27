@@ -151,7 +151,11 @@ class TurnFlowTest(unittest.TestCase):
         self.assertFalse(any("web_search_options" in body for body in _Provider.bodies))
         page = self.client.get(f"/v1/projects/{project['id']}/pages/{project['rootPageId']}").json()
         texts = [block["payload"].get("text") for block in page["blocks"]]
-        self.assertIn("Torque is r cross F.", texts)
+        types = [block["type"] for block in page["blocks"]]
+        self.assertIn("Torque is a turning effect. Torque is r cross F.", texts)
+        self.assertIn("heading", types)
+        self.assertIn("equation", types)
+        self.assertTrue(any(block["payload"].get("latex") == "\\tau = r F" for block in page["blocks"]))
         messages = self.client.get(f"/v1/chats/{chat['id']}/messages").json()
         self.assertEqual(messages[-1]["content"], "Torque is a turning effect.")
         renamed = self.client.get(f"/v1/projects/{project['id']}/chats").json()
