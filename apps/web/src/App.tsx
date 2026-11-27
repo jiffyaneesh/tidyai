@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type ReactElement } from "react";
-import { Streamdown } from "streamdown";
-import { math } from "@streamdown/math";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import {
   BookOpen,
   Check,
@@ -20,10 +18,9 @@ import {
   UserRound,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
-import "katex/dist/katex.min.css";
-import "streamdown/styles.css";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ChatMarkdown } from "@/components/chat-markdown";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -1025,9 +1022,7 @@ export function App() {
                               {copiedId === message.id ? "Copied" : "Copy"}
                             </Button>
                           </div>
-                          <Streamdown plugins={{ math }} components={chatComponents}>
-                            {message.content}
-                          </Streamdown>
+                          <ChatMarkdown>{message.content}</ChatMarkdown>
                         </div>
                       ) : (
                         <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
@@ -1040,9 +1035,7 @@ export function App() {
                         ✳
                       </span>
                       <div className="leading-relaxed [&_em]:text-accent [&_i]:text-accent">
-                        <Streamdown plugins={{ math }} components={chatComponents} isAnimating>
-                          {streaming}
-                        </Streamdown>
+                        <ChatMarkdown streaming>{streaming}</ChatMarkdown>
                       </div>
                     </article>
                   )}
@@ -1256,20 +1249,6 @@ export function App() {
     </TooltipProvider>
   );
 }
-
-// A rendered remote image is a request the reader never chose: a prompt-injected
-// reply could put note text in its URL. Images stay links until clicked.
-function ChatImage({ src, alt }: ComponentProps<"img">) {
-  const label = alt?.trim() || "image";
-  if (typeof src !== "string" || !/^https?:\/\//i.test(src)) return <span className="text-muted-foreground">[{label}]</span>;
-  return (
-    <a href={src} target="_blank" rel="noopener noreferrer">
-      [{label}]
-    </a>
-  );
-}
-
-const chatComponents = { img: ChatImage };
 
 function IconTip({ label, children }: { label: string; children: ReactElement }) {
   return (

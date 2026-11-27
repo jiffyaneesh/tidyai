@@ -73,8 +73,9 @@ Fault UX ([docs/research/12-fault-ux.md](docs/research/12-fault-ux.md)): disable
 
 - Use the tokens in `apps/web/src/globals.css` (paper / ink / lilac from the workspace preview). One accent, `--accent` (lilac). Do not add a second brand color. UI type is Plus Jakarta Sans; note headings use Source Serif 4.
 - Body text on `--bg` and `--surface` stays at least 4.5:1. Do not lighten `--muted`.
-- Panel open is 250ms, close is 200ms. `prefers-reduced-motion: reduce` disables those transitions. Do not animate each streamed token.
-- Chat markdown goes through Streamdown. Notes go through `BlockView`. Do not render model HTML. Do not add `dangerouslySetInnerHTML` for model output. KaTeX stays `trust: false`.
+- Panel open is 250ms, close is 200ms. `prefers-reduced-motion: reduce` disables those transitions. Live assistant text may use Streamdown word `animated` + caret while `isAnimating`; finished messages stay static. Reduced motion must kill the cascade.
+- Chat markdown goes through `ChatMarkdown` (Streamdown + `@streamdown/math` with `singleDollarTextMath`). Notes go through BlockNote / typed blocks. Do not render model HTML. Do not add `dangerouslySetInnerHTML` for model output. KaTeX stays `trust: false`. Do not add a second markdown engine.
+- After a web-mode answer, note ops should keep roughly 70%+ of the answer substance (`NOTE_SYSTEM` / `NOTE_COVERAGE_TARGET`). Empty `{"ops":[]}` is only for answers with nothing durable.
 - Icon-only buttons need an `aria-label`. Inputs need a label. Enter sends. Shift+Enter inserts a newline.
 - After a turn, refetch the pages the `notes` event names. Do not merge token text into the block tree.
 - Clicking the already selected subject must not clear the open page.

@@ -11,5 +11,6 @@ export const pageShell = {
 
 export const chatBubble = {
   user: "ml-auto max-w-[min(100%,22rem)] rounded-[11px] border-0 bg-chat-user px-4 py-3 text-[0.8125rem] leading-relaxed shadow-none",
-  assistant: "relative mr-auto max-w-[min(100%,28rem)] border-0 bg-transparent py-1 pl-7 text-[0.8125rem] leading-relaxed shadow-none",
+  // Wider than the user bubble so display math and GFM tables can breathe.
+  assistant: "relative mr-auto max-w-[min(100%,40rem)] border-0 bg-transparent py-1 pl-7 text-[0.8125rem] leading-relaxed shadow-none",
 };
