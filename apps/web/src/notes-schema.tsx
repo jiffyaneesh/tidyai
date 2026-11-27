@@ -19,13 +19,13 @@ function EquationRender(props: {
     });
   }, [latex]);
   return (
-    <div className="bn-equation rounded-xl border border-border/50 bg-muted/30 px-3 py-2" contentEditable={false}>
-      <div className="mb-1 flex items-center gap-1.5 text-[0.7rem] font-medium uppercase tracking-wide text-muted-foreground">
-        <Sigma className="size-3" aria-hidden /> Equation
+    <div className="bn-equation rounded-xl border border-border/60 bg-muted/40 px-3 py-2.5" contentEditable={false}>
+      <div className="mb-1.5 flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        <Sigma className="size-3 text-accent" aria-hidden /> Equation
       </div>
-      <div ref={ref} className="overflow-x-auto py-1" />
+      <div ref={ref} className="overflow-x-auto px-1 py-2 text-center [&_.katex]:text-[1.15em]" />
       <input
-        className="mt-2 w-full rounded-md border border-border/60 bg-background px-2 py-1 font-mono text-xs"
+        className="mt-2 w-full rounded-md border border-border/60 bg-background px-2 py-1.5 font-mono text-xs text-foreground"
         value={latex}
         aria-label="LaTeX"
         placeholder="\\tau = r F \\sin\\theta"

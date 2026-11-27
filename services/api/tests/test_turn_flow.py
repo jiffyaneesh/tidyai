@@ -31,15 +31,28 @@ class _Provider(BaseHTTPRequestHandler):
         if "You update study notes" in text:
             page = re.search(r"page ([0-9a-fA-F-]{36})", text)
             page_id = page.group(1) if page else ""
+            # Dense patch: heading + fact + equation, matching NOTE_COVERAGE_TARGET spirit.
             content = json.dumps(
                 {
                     "ops": [
                         {
                             "op": "insert",
                             "parentId": page_id,
+                            "type": "heading",
+                            "payload": {"text": "Torque", "level": 2},
+                        },
+                        {
+                            "op": "insert",
+                            "parentId": page_id,
                             "type": "paragraph",
-                            "payload": {"text": "Torque is r cross F."},
-                        }
+                            "payload": {"text": "Torque is a turning effect. Torque is r cross F."},
+                        },
+                        {
+                            "op": "insert",
+                            "parentId": page_id,
+                            "type": "equation",
+                            "payload": {"latex": "\\tau = r F"},
+                        },
                     ]
                 }
             )
