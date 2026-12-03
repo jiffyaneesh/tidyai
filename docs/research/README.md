@@ -25,6 +25,7 @@ For the **as-built** system map (processes, tech stack, function-level flows, ce
 | [13-workspace-polish.md](13-workspace-polish.md) | Layout persist/resize; chat pin + accessible reorder; rename |
 | [14-accounts-auth.md](14-accounts-auth.md) | Users, sessions, email/password, Google OIDC, owner scoping, egress guard |
 | [15-security-pass.md](15-security-pass.md) | CVE floors, findings fixed, production CSP, accepted risks, hosted checklist |
+| [16-regression-and-next-features.md](16-regression-and-next-features.md) | Regression results, bugs fixed, ranked next features and which need a yes |
 
 ## Confidence legend
 
