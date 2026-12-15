@@ -260,6 +260,19 @@ async def pages(project_id: str, user: str = Depends(current_user)):
     return [page_out(row) for row in rows]
 
 
+@app.post("/v1/projects/{project_id}/notes/undo")
+async def undo_notes(project_id: str, user: str = Depends(current_user)):
+    await owned(user, "project", project_id)
+    try:
+        touched = await db.undo_note_revision(project_id)
+        if touched is None:
+            raise HTTPException(status_code=404, detail="Nothing to undo.")
+        await db.sync_project_chunks(project_id)
+    except OperationalError:
+        return db_down()
+    return {"touchedPageIds": touched}
+
+
 @app.get("/v1/projects/{project_id}/pages/{page_id}")
 async def page(project_id: str, page_id: str, user: str = Depends(current_user)):
     await owned(user, "project", project_id)
@@ -573,6 +586,7 @@ async def create_turn(
             new_id=lambda: str(uuid4()),
         )
         try:
+            await db.save_note_revision(prepared["projectId"], prepared["pages"], prepared["blocks"])
             await db.store_apply(prepared["projectId"], result)
             await db.sync_project_chunks(prepared["projectId"])
         except OperationalError:

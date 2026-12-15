@@ -15,6 +15,7 @@ import {
   Settings as SettingsIcon,
   Square,
   Sun,
+  Undo2,
   UserRound,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
@@ -67,6 +68,7 @@ import {
   listProjects,
   putPageBlocks,
   streamTurn,
+  undoNotes,
   type Block,
   type Chat,
   type Message,
@@ -168,6 +170,7 @@ export function App() {
   const [studyMode, setStudyMode] = useState<StudyMode>("web");
   const [citations, setCitations] = useState<Citation[]>([]);
   const [studyStats, setStudyStats] = useState<StudyStats>(() => loadStudyStats());
+  const [canUndoNotes, setCanUndoNotes] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const dbDownRef = useRef(false);
 
@@ -524,6 +527,12 @@ export function App() {
             }
           } else if (event.event === "notes") {
             sawNotes = true;
+            try {
+              const touched = JSON.parse(event.data) as unknown;
+              if (Array.isArray(touched) && touched.length) setCanUndoNotes(true);
+            } catch {
+              // Ignore malformed notes payloads.
+            }
             void refreshNotes();
           }
         },
@@ -1153,9 +1162,37 @@ export function App() {
                     {activePage?.title ?? project?.title ?? "Notes"}
                   </h2>
                 </div>
-                <Button type="button" variant="ghost" size="sm" className="text-[0.7rem]" onClick={() => changeNotesOpen(false)}>
-                  Close
-                </Button>
+                <div className="flex shrink-0 items-center gap-1">
+                  {canUndoNotes && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="gap-1 text-[0.7rem]"
+                      disabled={busy || dbDown || !projectId}
+                      aria-label="Undo last note update"
+                      onClick={() => {
+                        void (async () => {
+                          try {
+                            await undoNotes(projectId);
+                            setCanUndoNotes(false);
+                            await refreshNotes();
+                            toast.message("Notes restored to the previous snapshot.");
+                          } catch (err) {
+                            toast.error(friendlyError(err, "Nothing to undo."));
+                            setCanUndoNotes(false);
+                          }
+                        })();
+                      }}
+                    >
+                      <Undo2 className="size-3.5" />
+                      Undo
+                    </Button>
+                  )}
+                  <Button type="button" variant="ghost" size="sm" className="text-[0.7rem]" onClick={() => changeNotesOpen(false)}>
+                    Close
+                  </Button>
+                </div>
               </div>
               <div className="flex min-h-0 flex-1 flex-col">
                 <div className="shrink-0 border-b border-border px-2 py-2">

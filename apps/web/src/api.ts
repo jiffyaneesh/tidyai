@@ -165,6 +165,10 @@ export function putPageBlocks(
   });
 }
 
+export function undoNotes(projectId: string): Promise<{ touchedPageIds: string[] }> {
+  return request(`/v1/projects/${projectId}/notes/undo`, { method: "POST", body: "{}" });
+}
+
 export type TurnEvent = { event: string; data: string };
 
 export async function streamTurn(

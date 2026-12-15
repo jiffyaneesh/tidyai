@@ -434,6 +434,16 @@ paths:
       responses:
         "200":
           description: Note pages
+  /v1/projects/{projectId}/notes/undo:
+    post:
+      operationId: undoNotes
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Restored the previous note snapshot
+        "404":
+          description: Nothing to undo
   /v1/projects/{projectId}/pages/{pageId}:
     get:
       operationId: getPage

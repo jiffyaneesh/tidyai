@@ -30,6 +30,8 @@ async def init_schema() -> None:
             stmt = statement.strip()
             if stmt:
                 await conn.execute(stmt)
+        # ponytail: one-shot purge. Move to a cron if rate_events volume grows.
+        await conn.execute("DELETE FROM rate_events WHERE at < now() - interval '1 day'")
         await conn.commit()
 
 
@@ -260,6 +262,114 @@ async def save_assistant(chat_id: str, content: str) -> str:
         )
         await conn.commit()
     return message_id
+
+
+_REVISION_KEEP = 5
+
+
+async def save_note_revision(project_id: str, pages: list[dict], blocks: list[dict]) -> None:
+    """Snapshot the project tree before a model write. Keeps the last `_REVISION_KEEP`."""
+    revision_id = str(uuid4())
+    page_rows = [
+        {
+            "id": page["id"],
+            "project_id": page["project_id"],
+            "parent_id": page["parent_id"],
+            "title": page["title"],
+            "depth": page["depth"],
+            "position": page["position"],
+        }
+        for page in pages
+    ]
+    block_rows = [
+        {
+            "id": block["id"],
+            "page_id": block["page_id"],
+            "position": block["position"],
+            "type": block["type"],
+            "payload": block["payload"],
+            "version": block["version"],
+        }
+        for block in blocks
+    ]
+    async with await connect() as conn:
+        async with conn.transaction():
+            await conn.execute(
+                """
+                INSERT INTO note_revisions (id, project_id, pages, blocks)
+                VALUES (%s, %s, %s, %s)
+                """,
+                (revision_id, project_id, Json(page_rows), Json(block_rows)),
+            )
+            await conn.execute(
+                """
+                DELETE FROM note_revisions
+                WHERE project_id = %s
+                  AND id NOT IN (
+                    SELECT id FROM note_revisions
+                    WHERE project_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT %s
+                  )
+                """,
+                (project_id, project_id, _REVISION_KEEP),
+            )
+
+
+async def undo_note_revision(project_id: str) -> list[str] | None:
+    """Restore the latest snapshot. Returns touched page ids, or None if empty."""
+    async with await connect() as conn:
+        async with conn.transaction():
+            row = await (
+                await conn.execute(
+                    """
+                    SELECT id, pages, blocks FROM note_revisions
+                    WHERE project_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    (project_id,),
+                )
+            ).fetchone()
+            if row is None:
+                return None
+            pages = row["pages"] or []
+            blocks = row["blocks"] or []
+            await conn.execute("DELETE FROM blocks WHERE page_id IN (SELECT id FROM pages WHERE project_id = %s)", (project_id,))
+            await conn.execute("DELETE FROM pages WHERE project_id = %s", (project_id,))
+            pages_sorted = sorted(pages, key=lambda page: int(page.get("depth") or 0))
+            for page in pages_sorted:
+                await conn.execute(
+                    """
+                    INSERT INTO pages (id, project_id, parent_id, title, depth, position)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        page["id"],
+                        project_id,
+                        page.get("parent_id"),
+                        page["title"],
+                        page["depth"],
+                        page["position"],
+                    ),
+                )
+            for block in blocks:
+                await conn.execute(
+                    """
+                    INSERT INTO blocks (id, page_id, position, type, payload, version)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        block["id"],
+                        block["page_id"],
+                        block["position"],
+                        block["type"],
+                        Json(block["payload"]),
+                        block["version"],
+                    ),
+                )
+            await conn.execute("DELETE FROM note_revisions WHERE id = %s", (row["id"],))
+            return [page["id"] for page in pages]
 
 
 async def store_apply(project_id: str, result: dict) -> None:

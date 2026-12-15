@@ -116,3 +116,46 @@ CREATE INDEX IF NOT EXISTS rate_events_bucket ON rate_events (bucket, at);
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_id text REFERENCES users (id) ON DELETE CASCADE;
 
 CREATE INDEX IF NOT EXISTS projects_owner ON projects (owner_id, created_at);
+
+-- Snapshot before a model note-ops apply. Undo restores the latest row.
+CREATE TABLE IF NOT EXISTS note_revisions (
+  id text PRIMARY KEY,
+  project_id text NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+  pages jsonb NOT NULL,
+  blocks jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS note_revisions_project ON note_revisions (project_id, created_at DESC);
+
+-- Flashcards. See docs/research/03-notes-sessions-flashcards.md.
+CREATE TABLE IF NOT EXISTS cards (
+  id text PRIMARY KEY,
+  project_id text NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+  topic_key text NOT NULL,
+  front text NOT NULL,
+  back text NOT NULL,
+  due_at timestamptz NOT NULL DEFAULT now(),
+  stability double precision NOT NULL DEFAULT 0,
+  difficulty double precision NOT NULL DEFAULT 0,
+  elapsed_days double precision NOT NULL DEFAULT 0,
+  scheduled_days double precision NOT NULL DEFAULT 0,
+  reps integer NOT NULL DEFAULT 0,
+  lapses integer NOT NULL DEFAULT 0,
+  state integer NOT NULL DEFAULT 0,
+  last_review timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (project_id, topic_key)
+);
+
+CREATE INDEX IF NOT EXISTS cards_project_due ON cards (project_id, due_at);
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id text PRIMARY KEY,
+  card_id text NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+  rating integer NOT NULL CHECK (rating BETWEEN 1 AND 4),
+  reviewed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS reviews_card ON reviews (card_id, reviewed_at);
