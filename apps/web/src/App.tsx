@@ -1040,8 +1040,14 @@ export function App() {
                     </article>
                   )}
                   {!!citations.length && (
-                    <aside className="mr-auto max-w-[min(100%,28rem)] rounded-lg border border-border bg-accent-soft/50 px-3 py-2.5" aria-label="Note citations">
-                      <p className="sidebar-kicker mb-1.5">From notes</p>
+                    <aside className="mr-auto max-w-[min(100%,28rem)] rounded-lg border border-border bg-accent-soft/50 px-3 py-2.5" aria-label="Citations">
+                      <p className="sidebar-kicker mb-1.5">
+                        {citations.every((hit) => hit.sourceType === "web")
+                          ? "From web"
+                          : citations.every((hit) => (hit.sourceType ?? "note") !== "web")
+                            ? "From notes"
+                            : "Sources"}
+                      </p>
                       <ul className="flex flex-col gap-1">
                         {citations.slice(0, 6).map((hit, index) => (
                           <li key={`${hit.sourceId ?? "hit"}-${index}`} className="truncate text-[0.7rem] text-muted-foreground">

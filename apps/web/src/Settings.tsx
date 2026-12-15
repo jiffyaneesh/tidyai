@@ -85,14 +85,18 @@ export function Settings({
     const next = presetById(id);
     setPresetId(id);
     setCustomModel(id === "custom" || next.models.length === 0);
-    setDraft((current) => ({
-      ...current,
-      label: current.label.trim() || next.label,
-      protocol: next.protocol,
-      baseUrl: next.baseUrl,
-      model: next.models[0] ?? current.model,
-      embeddingModel: next.embeddingModel ?? (id === "custom" ? current.embeddingModel : ""),
-    }));
+    setDraft((current) => {
+      const stock = PROVIDER_PRESETS.some((preset) => preset.label === current.label.trim());
+      return {
+        ...current,
+        // Keep a custom name; replace a leftover stock label when the host changes.
+        label: !current.label.trim() || stock ? next.label : current.label,
+        protocol: next.protocol,
+        baseUrl: next.baseUrl,
+        model: next.models[0] ?? current.model,
+        embeddingModel: next.embeddingModel ?? (id === "custom" ? current.embeddingModel : ""),
+      };
+    });
   }
 
   function saveDraft() {
