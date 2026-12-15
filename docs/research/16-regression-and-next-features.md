@@ -58,6 +58,10 @@ Ranked by value to a solo student per unit of new surface. "Unlocks" names what 
 
 Suggested order: 2, 1 (rewrite only), 3, 11, 5, 4. That order hardens what exists, adds a regression harness, then spends the larger new surface on cards.
 
+## Built (2026-12-15, no-cost path)
+
+Shipped without paid search keys: citation/provider bugs, query rewrite, note-density retry, note undo, Practice mode, flashcards + FSRS review, Playwright smoke (`apps/web/e2e`). Still deferred: Brave/Tavily, cosine card judge, PDF ingest, export, command palette.
+
 ## Ceilings this list respects
 
 No LangGraph, no separate vector database, no reranker, no third provider protocol. Features 1 (search key), 4, 6 and 11 each need a user yes first.

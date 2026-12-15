@@ -39,4 +39,4 @@ tidyai is a study workspace. A project is a subject. Inside it, chats are study 
 
 ## What is deliberately not built yet
 
-Flashcards, a reranker, and a separate vector database. Accounts landed in [14-accounts-auth.md](14-accounts-auth.md). Search is `search_notes` against Postgres, at most two calls. See [08-rag-tools.md](08-rag-tools.md).
+A reranker and a separate vector database. Flashcards landed with exact `topic_key` dedupe and server FSRS; cosine judge still waits on embeddings. Accounts landed in [14-accounts-auth.md](14-accounts-auth.md). Search is `search_notes` against Postgres, at most two calls. See [08-rag-tools.md](08-rag-tools.md).
