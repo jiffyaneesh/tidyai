@@ -679,8 +679,9 @@ components:
           description: Optional. Defaults to baseUrl. The embedding key is the X-Embedding-Key header, not this body.
         mode:
           type: string
-          enum: [notes, web]
+          enum: [notes, web, practice]
           default: web
           description: >
             notes = answer from search_notes only, no note writes.
             web = provider web search, then note ops after the answer.
+            practice = quiz from notes via search_notes, no note writes.

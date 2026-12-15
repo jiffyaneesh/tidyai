@@ -881,6 +881,17 @@ export function App() {
               >
                 Web
               </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={studyMode === "practice" ? "secondary" : "ghost"}
+                className="h-7 px-2.5 text-[0.7rem]"
+                aria-pressed={studyMode === "practice"}
+                disabled={!chatId}
+                onClick={() => changeStudyMode("practice")}
+              >
+                Practice
+              </Button>
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -1008,7 +1019,9 @@ export function App() {
                       <p className={cn(pageShell.subtitle, "mt-2")}>
                         {studyMode === "notes"
                           ? "Notes mode answers from this subject only. It will not edit the notebook."
-                          : "Web mode can search outside facts, then update the notebook after the answer."}
+                          : studyMode === "practice"
+                            ? "Practice quizzes you from this subject's notes. It will not edit the notebook."
+                            : "Web mode can search outside facts, then update the notebook after the answer."}
                       </p>
                     </section>
                   )}

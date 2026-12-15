@@ -1,17 +1,18 @@
-# 11 — Study modes (Notes | Web)
+# 11 — Study modes (Notes | Web | Practice)
 
 Date: 2026-11-07. Updated 2026-11-26.
 
 ## Decision
 
-One shell, two modes (header toggle). Not a second page.
+One shell, three modes (header toggle). Not a second page.
 
 | Mode | Retrieve | Note writes | User pick |
 | --- | --- | --- | --- |
 | **notes** | `search_notes` only | **None** (pure Q&A) | B1 |
 | **web** | Web search (see below), any chat host | After answer, same note-op path | A1 → A2 |
+| **practice** | `search_notes` only | **None** (quiz prompts) | B1 |
 
-Defaults: new chats start in **web** (build the notebook). Switch to **notes** to quiz the tree without mutating it.
+Defaults: new chats start in **web** (build the notebook). Switch to **notes** for Q&A without writes, or **practice** to be quizzed from the tree.
 
 ## A2 — web search without a model lock-in (2026-11-26)
 
@@ -27,9 +28,9 @@ Note ops still run after the answer on every web turn. Soft search failure → e
 
 No Tavily/Brave key. Same two wire protocols. `search_web` lives in the agent package and uses the same egress rules as provider calls (fixed origin `en.wikipedia.org`, no user-chosen URL). DuckDuckGo HTML was tried first and serves a bot captcha to server clients, so it is not usable keyless.
 
-## B1 — notes mode writes
+## B1 — notes and practice mode writes
 
-Skip `note_ops_from_answer` entirely. Chat answer only. Notes pane unchanged unless user edits BlockNote by hand.
+Skip `note_ops_from_answer` entirely. Chat answer only. Notes pane unchanged unless user edits BlockNote by hand. Practice uses the same retrieve path with a quiz system prompt.
 
 ## Rejected
 

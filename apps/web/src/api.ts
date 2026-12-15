@@ -182,7 +182,7 @@ export async function streamTurn(
     pageId: string;
     embeddingModel: string;
     embeddingBaseUrl: string;
-    mode: "notes" | "web";
+    mode: "notes" | "web" | "practice";
   },
   apiKey: string,
   onEvent: (event: TurnEvent) => void,

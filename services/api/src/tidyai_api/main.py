@@ -117,7 +117,7 @@ class TurnIn(BaseModel):
     pageId: str | None = None
     embeddingModel: str | None = None
     embeddingBaseUrl: str | None = None
-    mode: Literal["notes", "web"] = "web"
+    mode: Literal["notes", "web", "practice"] = "web"
 
 
 class BlockIn(BaseModel):
@@ -399,6 +399,15 @@ async def create_turn(
                 + TOOL_HINT
                 + "\n\nMode: notes. Answer only from the outline, current page, and search_notes. Do not invent outside facts. Do not propose note edits.",
             }
+        elif mode == "practice":
+            messages[0] = {
+                **messages[0],
+                "content": messages[0]["content"]
+                + TOOL_HINT
+                + "\n\nMode: practice. Quiz the student from the outline, current page, and search_notes only. "
+                "Ask one clear question at a time (or a short set if they ask). Wait for their answer before "
+                "revealing. Give brief feedback, then another question. Do not invent outside facts. Do not write notes.",
+            }
         elif use_native_web:
             messages[0] = {
                 **messages[0],
@@ -544,8 +553,8 @@ async def create_turn(
             yield sse("done", "{}")
             return
 
-        # B1: notes mode is pure Q&A — never mutate the block tree.
-        if mode == "notes":
+        # B1: notes and practice are pure Q&A — never mutate the block tree.
+        if mode in {"notes", "practice"}:
             yield sse("done", "{}")
             return
 
