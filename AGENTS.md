@@ -60,7 +60,7 @@ KISS ceilings already chosen. Do not cross them in a drive-by:
 
 - No LangGraph or other agent framework. The turn may call `search_notes` at most twice, then stream, then one note-op call, then validate.
 - No third provider protocol (Anthropic native, Cohere, a plugin loader) until a host cannot be expressed as `openai_chat` or `gemini`.
-- No card tables, reranker, or separate vector database. Accounts follow [docs/research/14-accounts-auth.md](docs/research/14-accounts-auth.md). Retrieval is Postgres `tsvector` plus `pgvector` in `schema.sql`. Chunks are blocks. Embeddings are optional. A missing embedding model means keyword search.
+- No reranker or separate vector database. Flashcards use Postgres `cards`/`reviews` with server-side FSRS (`fsrs` package); create/update caps at 3 per turn with exact `topic_key` dedupe (cosine judge waits on embeddings). Accounts follow [docs/research/14-accounts-auth.md](docs/research/14-accounts-auth.md). Retrieval is Postgres `tsvector` plus `pgvector` in `schema.sql`. Chunks are blocks. Embeddings are optional. A missing embedding model means keyword search.
 - `ponytail:` comments name a ceiling and the upgrade. Do not delete them to look tidy, and do not build the upgrade early.
 
 ## UI

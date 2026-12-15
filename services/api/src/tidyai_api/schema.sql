@@ -136,18 +136,17 @@ CREATE TABLE IF NOT EXISTS cards (
   front text NOT NULL,
   back text NOT NULL,
   due_at timestamptz NOT NULL DEFAULT now(),
-  stability double precision NOT NULL DEFAULT 0,
-  difficulty double precision NOT NULL DEFAULT 0,
-  elapsed_days double precision NOT NULL DEFAULT 0,
-  scheduled_days double precision NOT NULL DEFAULT 0,
-  reps integer NOT NULL DEFAULT 0,
-  lapses integer NOT NULL DEFAULT 0,
-  state integer NOT NULL DEFAULT 0,
+  stability double precision,
+  difficulty double precision,
+  step integer NOT NULL DEFAULT 0,
+  state integer NOT NULL DEFAULT 1,
   last_review timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (project_id, topic_key)
 );
+
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS step integer NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS cards_project_due ON cards (project_id, due_at);
 

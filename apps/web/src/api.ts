@@ -165,6 +165,24 @@ export function putPageBlocks(
   });
 }
 
+export type Flashcard = {
+  id: string;
+  projectId: string;
+  topicKey: string;
+  front: string;
+  back: string;
+  dueAt: string | null;
+  state: number | null;
+};
+
+export function listDueCards(projectId: string): Promise<{ cards: Flashcard[]; dueCount: number }> {
+  return request(`/v1/projects/${projectId}/cards/due`);
+}
+
+export function reviewCard(cardId: string, rating: number): Promise<Flashcard> {
+  return request(`/v1/cards/${cardId}/review`, { method: "POST", body: JSON.stringify({ rating }) });
+}
+
 export function undoNotes(projectId: string): Promise<{ touchedPageIds: string[] }> {
   return request(`/v1/projects/${projectId}/notes/undo`, { method: "POST", body: "{}" });
 }

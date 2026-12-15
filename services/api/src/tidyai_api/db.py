@@ -697,3 +697,145 @@ async def search_chunks(project_id: str, query: str, embedding: list[float] | No
         ).fetchall()
         by_id = {row["id"]: row for row in rows}
         return [by_id[item] for item in ranked if item in by_id]
+
+
+def _card_out(row: dict) -> dict:
+    return {
+        "id": row["id"],
+        "projectId": row["project_id"],
+        "topicKey": row["topic_key"],
+        "front": row["front"],
+        "back": row["back"],
+        "dueAt": row["due_at"].isoformat() if row.get("due_at") else None,
+        "state": row.get("state"),
+    }
+
+
+async def list_card_topics(project_id: str) -> list[str]:
+    async with await connect() as conn:
+        rows = await (
+            await conn.execute("SELECT topic_key FROM cards WHERE project_id = %s", (project_id,))
+        ).fetchall()
+        return [row["topic_key"] for row in rows]
+
+
+async def get_card_by_topic(project_id: str, topic_key: str) -> dict | None:
+    async with await connect() as conn:
+        return await (
+            await conn.execute(
+                "SELECT * FROM cards WHERE project_id = %s AND topic_key = %s",
+                (project_id, topic_key),
+            )
+        ).fetchone()
+
+
+async def upsert_card(project_id: str, topic_key: str, front: str, back: str) -> dict:
+    """Create or refresh front/back. Scheduling fields stay on update."""
+    async with await connect() as conn:
+        existing = await (
+            await conn.execute(
+                "SELECT id FROM cards WHERE project_id = %s AND topic_key = %s",
+                (project_id, topic_key),
+            )
+        ).fetchone()
+        if existing:
+            row = await (
+                await conn.execute(
+                    """
+                    UPDATE cards SET front = %s, back = %s, updated_at = now()
+                    WHERE id = %s
+                    RETURNING *
+                    """,
+                    (front, back, existing["id"]),
+                )
+            ).fetchone()
+        else:
+            card_id = str(uuid4())
+            row = await (
+                await conn.execute(
+                    """
+                    INSERT INTO cards (id, project_id, topic_key, front, back)
+                    VALUES (%s, %s, %s, %s, %s)
+                    RETURNING *
+                    """,
+                    (card_id, project_id, topic_key, front, back),
+                )
+            ).fetchone()
+        await conn.commit()
+        return _card_out(row)
+
+
+async def list_due_cards(project_id: str, limit: int = 20) -> list[dict]:
+    async with await connect() as conn:
+        rows = await (
+            await conn.execute(
+                """
+                SELECT * FROM cards
+                WHERE project_id = %s AND due_at <= now()
+                ORDER BY due_at
+                LIMIT %s
+                """,
+                (project_id, limit),
+            )
+        ).fetchall()
+        return [_card_out(row) for row in rows]
+
+
+async def count_due_cards(project_id: str) -> int:
+    async with await connect() as conn:
+        row = await (
+            await conn.execute(
+                "SELECT count(*) AS n FROM cards WHERE project_id = %s AND due_at <= now()",
+                (project_id,),
+            )
+        ).fetchone()
+        return int(row["n"] if row else 0)
+
+
+async def review_card(card_id: str, rating: int) -> dict | None:
+    """Apply FSRS rating 1..4. Returns updated card or None."""
+    from datetime import datetime, timezone
+
+    from fsrs import Card, Rating, Scheduler, State
+
+    if rating not in {1, 2, 3, 4}:
+        raise ValueError("rating must be 1..4")
+    async with await connect() as conn:
+        row = await (await conn.execute("SELECT * FROM cards WHERE id = %s", (card_id,))).fetchone()
+        if row is None:
+            return None
+        card = Card(
+            card_id=abs(hash(row["id"])) % (10**12),
+            state=State(int(row["state"] or 1)),
+            step=int(row.get("step") or 0),
+            stability=row["stability"],
+            difficulty=row["difficulty"],
+            due=row["due_at"] if row["due_at"].tzinfo else row["due_at"].replace(tzinfo=timezone.utc),
+            last_review=row["last_review"],
+        )
+        updated, _log = Scheduler().review_card(card, Rating(rating), review_datetime=datetime.now(timezone.utc))
+        review_id = str(uuid4())
+        async with conn.transaction():
+            await conn.execute(
+                """
+                UPDATE cards SET
+                  due_at = %s, stability = %s, difficulty = %s, step = %s,
+                  state = %s, last_review = %s, updated_at = now()
+                WHERE id = %s
+                """,
+                (
+                    updated.due,
+                    updated.stability,
+                    updated.difficulty,
+                    updated.step,
+                    int(updated.state),
+                    updated.last_review,
+                    card_id,
+                ),
+            )
+            await conn.execute(
+                "INSERT INTO reviews (id, card_id, rating) VALUES (%s, %s, %s)",
+                (review_id, card_id, rating),
+            )
+        row = await (await conn.execute("SELECT * FROM cards WHERE id = %s", (card_id,))).fetchone()
+        return _card_out(row)

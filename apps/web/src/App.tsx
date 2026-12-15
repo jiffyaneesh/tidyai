@@ -15,6 +15,7 @@ import {
   Settings as SettingsIcon,
   Square,
   Sun,
+  Layers,
   Undo2,
   UserRound,
 } from "lucide-react";
@@ -68,6 +69,7 @@ import {
   listProjects,
   putPageBlocks,
   streamTurn,
+  listDueCards,
   undoNotes,
   type Block,
   type Chat,
@@ -78,6 +80,7 @@ import {
 import { loadStudyMode, saveStudyMode, type StudyMode } from "./lib/study-mode";
 import { bumpStudyStat, loadStudyStats, type StudyStats } from "./lib/study-stats";
 import { useAuth } from "./auth/auth";
+import { ReviewCards } from "./components/review-cards";
 import { NotesEditor } from "./notes-editor";
 import { Settings } from "./Settings";
 import { loadActiveId, loadProfiles, saveActiveId, saveProfiles, type Profile } from "./vault";
@@ -171,6 +174,8 @@ export function App() {
   const [citations, setCitations] = useState<Citation[]>([]);
   const [studyStats, setStudyStats] = useState<StudyStats>(() => loadStudyStats());
   const [canUndoNotes, setCanUndoNotes] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [dueCount, setDueCount] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const dbDownRef = useRef(false);
 
@@ -265,6 +270,24 @@ export function App() {
       cancel = true;
     };
   }, [projectId]);
+
+  useEffect(() => {
+    if (!projectId || dbDown) {
+      setDueCount(0);
+      return;
+    }
+    let cancel = false;
+    void listDueCards(projectId)
+      .then((payload) => {
+        if (!cancel) setDueCount(payload.dueCount);
+      })
+      .catch(() => {
+        if (!cancel) setDueCount(0);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [projectId, dbDown, reviewOpen]);
 
   useEffect(() => {
     setStudyMode(loadStudyMode(chatId));
@@ -534,6 +557,10 @@ export function App() {
               // Ignore malformed notes payloads.
             }
             void refreshNotes();
+          } else if (event.event === "cards") {
+            void listDueCards(projectId)
+              .then((payload) => setDueCount(payload.dueCount))
+              .catch(() => {});
           }
         },
         controller.signal,
@@ -935,6 +962,18 @@ export function App() {
                 <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>Manage provider keys</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <IconTip label={dueCount ? `Review ${dueCount} due cards` : "Review flashcards"}>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                disabled={!projectId || dbDown}
+                aria-label={dueCount ? `Review ${dueCount} due cards` : "Review flashcards"}
+                onClick={() => setReviewOpen(true)}
+              >
+                <Layers />
+              </Button>
+            </IconTip>
             <IconTip label={notesOpen ? "Hide notes" : "Show notes"}>
               <Button
                 type="button"
@@ -1300,6 +1339,9 @@ export function App() {
 
         {settingsOpen && (
           <Settings profiles={profiles} activeId={activeId} onClose={() => setSettingsOpen(false)} onChange={changeProfiles} />
+        )}
+        {reviewOpen && projectId && (
+          <ReviewCards projectId={projectId} open={reviewOpen} onClose={() => setReviewOpen(false)} />
         )}
       </div>
     </TooltipProvider>

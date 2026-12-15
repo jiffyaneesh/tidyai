@@ -434,6 +434,38 @@ paths:
       responses:
         "200":
           description: Note pages
+  /v1/projects/{projectId}/cards/due:
+    get:
+      operationId: listDueCards
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Due flashcards for the subject
+  /v1/cards/{cardId}/review:
+    post:
+      operationId: reviewCard
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating:
+                  type: integer
+                  minimum: 1
+                  maximum: 4
+      responses:
+        "200":
+          description: Updated card after FSRS rating
   /v1/projects/{projectId}/notes/undo:
     post:
       operationId: undoNotes

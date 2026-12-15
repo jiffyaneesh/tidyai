@@ -14,6 +14,7 @@ from psycopg import OperationalError
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
+from tidyai_agent.cards import cards_from_answer
 from tidyai_agent.notes import (
     apply_note_ops,
     clean_payload,
@@ -271,6 +272,47 @@ async def undo_notes(project_id: str, user: str = Depends(current_user)):
     except OperationalError:
         return db_down()
     return {"touchedPageIds": touched}
+
+
+class ReviewIn(BaseModel):
+    rating: int = Field(ge=1, le=4)
+
+
+@app.get("/v1/projects/{project_id}/cards/due")
+async def due_cards(project_id: str, user: str = Depends(current_user)):
+    await owned(user, "project", project_id)
+    try:
+        rows = await db.list_due_cards(project_id)
+        return {"cards": rows, "dueCount": await db.count_due_cards(project_id)}
+    except OperationalError:
+        return db_down()
+
+
+@app.post("/v1/cards/{card_id}/review")
+async def review_card(card_id: str, body: ReviewIn, user: str = Depends(current_user)):
+    # Scope through the card's project ownership.
+    try:
+        async with await db.connect() as conn:
+            row = await (
+                await conn.execute(
+                    """
+                    SELECT c.id FROM cards c
+                    JOIN projects p ON p.id = c.project_id
+                    WHERE c.id = %s AND p.owner_id = %s
+                    """,
+                    (card_id, user),
+                )
+            ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Card not found.")
+        updated = await db.review_card(card_id, body.rating)
+    except OperationalError:
+        return db_down()
+    except ValueError as exc:
+        return JSONResponse({"code": "bad_rating", "message": str(exc)}, status_code=400)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Card not found.")
+    return updated
 
 
 @app.get("/v1/projects/{project_id}/pages/{page_id}")
@@ -608,6 +650,31 @@ async def create_turn(
             yield sse("status", "Some note updates were skipped.")
         elif not result["touchedPageIds"]:
             yield sse("status", "No new notes from this answer.")
+        # Flashcards: at most 3, exact topic_key dedupe. Cosine judge waits on embeddings.
+        try:
+            existing = await db.list_card_topics(prepared["projectId"])
+            proposals = await cards_from_answer(
+                answer=text,
+                existing=existing,
+                protocol=body.protocol,
+                base_url=base,
+                api_key=provider["api_key"],
+                model=patch_model,
+            )
+            made = 0
+            for card in proposals:
+                await db.upsert_card(
+                    prepared["projectId"],
+                    card["topicKey"],
+                    card["front"],
+                    card["back"],
+                )
+                made += 1
+            if made:
+                yield sse("status", f"Saved {made} flashcard{'s' if made != 1 else ''}.")
+                yield sse("cards", json.dumps({"count": made}))
+        except (OperationalError, ProviderError) as exc:
+            log.warning("Flashcard update skipped: %s", getattr(exc, "message", exc))
         yield sse("done", "{}")
 
     return StreamingResponse(
