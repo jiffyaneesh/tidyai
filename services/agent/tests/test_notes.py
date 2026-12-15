@@ -179,6 +179,33 @@ class NoteOpsFromAnswerTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual((ops, failure, calls["n"]), ([], None, 2))
 
+    async def test_retries_when_coverage_below_target(self):
+        answer = "Torque is r cross F. Moment arm matters for rotation."
+        thin = '{"ops":[{"op":"insert","parentId":"p","type":"paragraph","payload":{"text":"Torque turns."}}]}'
+        dense = (
+            '{"ops":['
+            '{"op":"insert","parentId":"p","type":"paragraph","payload":{"text":"Torque is r cross F."}},'
+            '{"op":"insert","parentId":"p","type":"paragraph","payload":{"text":"Moment arm matters for rotation."}}'
+            "]}"
+        )
+        responses = [thin, dense]
+
+        async def fake(**kwargs):
+            return responses.pop(0)
+
+        with patch("tidyai_agent.notes.complete_chat", new=fake):
+            ops, failure = await note_ops_from_answer(
+                outline="- page p",
+                answer=answer,
+                protocol="gemini",
+                base_url="https://generativelanguage.googleapis.com",
+                api_key="AIzatest",
+                model="gemini",
+            )
+        self.assertIsNone(failure)
+        self.assertEqual(len(ops), 2)
+        self.assertGreaterEqual(ops_text_coverage(ops, answer), NOTE_COVERAGE_TARGET)
+
 
 if __name__ == "__main__":
     unittest.main()

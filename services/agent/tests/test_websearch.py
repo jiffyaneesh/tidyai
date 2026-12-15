@@ -9,6 +9,7 @@ from tidyai_agent.websearch import (
     _strip_markup,
     format_web_hits,
     native_web_search,
+    rewrite_search_query,
     search_web,
 )
 
@@ -31,6 +32,11 @@ class FormatTests(unittest.TestCase):
         text = format_web_hits([{"title": "A", "url": "https://a.test", "snippet": "hi"}])
         self.assertIn("[A](https://a.test)", text)
         self.assertEqual(format_web_hits([]), "No web results.")
+
+    def test_rewrite_strips_tutor_framing(self):
+        self.assertEqual(rewrite_search_query("Explain torque with the formula"), "torque")
+        self.assertEqual(rewrite_search_query("What is inertia?"), "inertia")
+        self.assertEqual(rewrite_search_query("torque"), "torque")
 
 
 class SearchWebTests(unittest.IsolatedAsyncioTestCase):

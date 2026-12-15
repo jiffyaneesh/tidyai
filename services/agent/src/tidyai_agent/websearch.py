@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from urllib.parse import quote, urlparse
 
 import httpx
@@ -15,6 +16,18 @@ WIKI_API = "https://en.wikipedia.org/w/api.php"
 WIKI_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
 MAX_RESULTS = 5
 MAX_QUERY = 300
+# Strip chatty framing so "Explain torque with the formula" searches "torque", not F1.
+_LEAD = re.compile(
+    r"^(?:please\s+|can you\s+|could you\s+|would you\s+)?"
+    r"(?:explain|describe|define|summarise|summarize|what(?:'s| is| are)|"
+    r"how (?:does|do|can|to)|tell me about|give me|write about)\s+",
+    re.IGNORECASE,
+)
+_TRAIL = re.compile(
+    r"\s+(?:with (?:the )?formula|in detail|briefly|please|for (?:me|a beginner)|"
+    r"step by step|simply)\.?$",
+    re.IGNORECASE,
+)
 # Wikimedia rejects bare bot UAs; a browser-compatible token is enough for low volume.
 _UA = "Mozilla/5.0 (compatible; TidyAI/0.1; +http://127.0.0.1; educational study workspace)"
 
@@ -56,9 +69,21 @@ def format_web_hits(hits: list[dict[str, str]]) -> str:
     return "\n\n".join(lines)[:8000]
 
 
+def rewrite_search_query(text: str) -> str:
+    """Heuristic: drop tutor framing. No model call, no paid search key."""
+    raw = (text or "").strip()
+    if not raw:
+        return ""
+    q = _LEAD.sub("", raw)
+    q = _TRAIL.sub("", q).strip(" ?.")
+    if len(q) < 2:
+        q = raw
+    return q[:MAX_QUERY]
+
+
 async def search_web(query: str, *, transport: httpx.AsyncBaseTransport | None = None) -> list[dict[str, str]]:
     """Return up to MAX_RESULTS encyclopedia hits. Empty list on soft failure."""
-    q = (query or "").strip()[:MAX_QUERY]
+    q = rewrite_search_query(query) or (query or "").strip()[:MAX_QUERY]
     if not q:
         return []
     check_base_url("https://en.wikipedia.org")

@@ -40,7 +40,7 @@ from tidyai_agent.stream import (
     stream_chat,
 )
 from tidyai_agent.turn import route_turn
-from tidyai_agent.websearch import format_web_hits, native_web_search, search_web
+from tidyai_agent.websearch import format_web_hits, native_web_search, rewrite_search_query, search_web
 from tidyai_api import db
 from tidyai_api.auth_routes import AuthError, current_user
 from tidyai_api.auth_routes import router as auth_router
@@ -429,13 +429,14 @@ async def create_turn(
                 else:
                     # Any openai_chat host (Groq, local, …): search here, then stream.
                     yield sse("status", "Searching the web")
-                    web_text, web_citations = await _run_web_search(body.text)
+                    web_query = rewrite_search_query(body.text) or body.text
+                    web_text, web_citations = await _run_web_search(web_query)
                     if web_citations:
                         yield sse("citations", json.dumps(web_citations))
                     forced = ToolCall(
                         id="forced_web",
                         name="search_web",
-                        arguments=json.dumps({"query": body.text}),
+                        arguments=json.dumps({"query": web_query}),
                     )
                     live = append_tool_results(live, [forced], [web_text])
                     async for piece in stream_chat(

@@ -340,17 +340,49 @@ async def _complete_json(messages: list[dict], **provider) -> str:
     return await complete_chat(messages=messages, **provider)
 
 
+def dense_retry_messages(*, outline: str, answer: str, ops: list[dict], coverage: float) -> list[dict]:
+    return [
+        {"role": "system", "content": NOTE_SYSTEM},
+        {
+            "role": "user",
+            "content": (
+                f"Outline:\n{outline[:_PAGE_CAP]}\n\nAnswer:\n{answer[:_PAGE_CAP]}\n\n"
+                f"Prior ops covered only ~{int(coverage * 100)}% of the answer (target "
+                f"~{int(NOTE_COVERAGE_TARGET * 100)}%). Return a fuller JSON ops patch that "
+                "keeps more substance. Prefer more short blocks over one thin summary.\n\n"
+                f"Prior ops:\n{json.dumps({'ops': ops})[:4_000]}"
+            ),
+        },
+    ]
+
+
 async def note_ops_from_answer(*, outline: str, answer: str, **provider) -> tuple[list[dict], str | None]:
     """Return ops. The second value is a safe status when parsing fails."""
     text = await _complete_json(note_messages(outline=outline, answer=answer), **provider)
     if not text.strip():
         return [], "Notes not updated. The provider returned an empty note patch."
     try:
-        return parse_ops_payload(text), None
+        ops = parse_ops_payload(text)
     except (ValueError, json.JSONDecodeError):
-        pass
-    repaired = await _complete_json(repair_messages(text), **provider)
+        repaired = await _complete_json(repair_messages(text), **provider)
+        try:
+            ops = parse_ops_payload(repaired)
+        except (ValueError, json.JSONDecodeError):
+            return [], "Notes not updated. The provider did not return valid note JSON."
+    if not ops:
+        return ops, None
+    coverage = ops_text_coverage(ops, answer)
+    if coverage >= NOTE_COVERAGE_TARGET:
+        return ops, None
+    # One denser retry. Keep the better of the two; never fail the turn on coverage alone.
     try:
-        return parse_ops_payload(repaired), None
-    except (ValueError, json.JSONDecodeError):
-        return [], "Notes not updated. The provider did not return valid note JSON."
+        denser = await _complete_json(
+            dense_retry_messages(outline=outline, answer=answer, ops=ops, coverage=coverage),
+            **provider,
+        )
+        retry_ops = parse_ops_payload(denser)
+    except (ProviderError, ValueError, json.JSONDecodeError):
+        return ops, None
+    if ops_text_coverage(retry_ops, answer) > coverage:
+        return retry_ops, None
+    return ops, None
