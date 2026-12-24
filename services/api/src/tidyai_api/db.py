@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections import deque
 import os
 from pathlib import Path
+import time
 from uuid import uuid4
 
-from psycopg import AsyncConnection
+from psycopg import AsyncConnection, OperationalError
 from psycopg.errors import UniqueViolation
+from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 from psycopg.types.json import Json
 
@@ -18,21 +22,152 @@ DATABASE_URL = os.environ.get(
     "postgresql://tidyai:tidyai@localhost:5434/tidyai",
 )
 
+# Neon-safe loop-scoped pool: min_size=0 lets Neon auto-suspend so free CU-hours last;
+# prepare_threshold=None keeps PgBouncer transaction poolers happy; short idle TTL drops
+# connections before Neon closes them. Ad-hoc loops (CLI, asyncio.run in tests) bypass pool.
+_POOL_MAX = int(os.environ.get("TIDYAI_DB_POOL_MAX", "5") or 5)
+_POOL_IDLE_TTL = 55.0
+_POOL_CHECK_AFTER = 15.0
+_pool_loop: asyncio.AbstractEventLoop | None = None
+_pool_sem: asyncio.Semaphore | None = None
+_idle: deque[tuple[AsyncConnection, float]] = deque()
 
-def connect() -> AsyncConnection:
-    return AsyncConnection.connect(DATABASE_URL, row_factory=dict_row)
+
+def open_pool() -> None:
+    global _pool_loop, _pool_sem
+    _pool_loop = asyncio.get_running_loop()
+    _pool_sem = asyncio.Semaphore(max(1, _POOL_MAX))
+    _idle.clear()
+
+
+async def close_pool() -> None:
+    global _pool_loop, _pool_sem
+    _pool_loop = None
+    _pool_sem = None
+    while _idle:
+        conn, _ = _idle.popleft()
+        try:
+            await conn.close()
+        except Exception:
+            pass
+
+
+async def _raw_connect() -> AsyncConnection:
+    return await AsyncConnection.connect(
+        DATABASE_URL,
+        row_factory=dict_row,
+        prepare_threshold=None,
+        connect_timeout=10,
+    )
+
+
+class _PooledLease:
+    def __init__(self, conn: AsyncConnection, loop: asyncio.AbstractEventLoop, sem: asyncio.Semaphore):
+        self._conn = conn
+        self._loop = loop
+        self._sem = sem
+
+    async def __aenter__(self) -> AsyncConnection:
+        return self._conn
+
+    async def __aexit__(self, exc_type, _exc, _tb) -> None:
+        conn = self._conn
+        try:
+            reusable = (
+                exc_type is None
+                and _pool_loop is self._loop
+                and not conn.closed
+                and not conn.broken
+                and len(_idle) < _POOL_MAX
+            )
+            if reusable:
+                if conn.info.transaction_status != TransactionStatus.IDLE:
+                    await conn.commit()
+                _idle.append((conn, time.monotonic()))
+            else:
+                if not conn.closed and not conn.broken and conn.info.transaction_status != TransactionStatus.IDLE:
+                    if exc_type is None:
+                        await conn.commit()
+                    else:
+                        await conn.rollback()
+                await conn.close()
+        except Exception:
+            try:
+                await conn.close()
+            except Exception:
+                pass
+        finally:
+            self._sem.release()
+
+
+async def _acquire_pooled(loop: asyncio.AbstractEventLoop, sem: asyncio.Semaphore) -> _PooledLease:
+    await sem.acquire()
+    try:
+        now = time.monotonic()
+        while _idle:
+            conn, used_at = _idle.pop()
+            if conn.closed or conn.broken or now - used_at > _POOL_IDLE_TTL:
+                try:
+                    await conn.close()
+                except Exception:
+                    pass
+                continue
+            if now - used_at > _POOL_CHECK_AFTER:
+                try:
+                    await conn.execute("SELECT 1")
+                    if conn.info.transaction_status != TransactionStatus.IDLE:
+                        await conn.rollback()
+                except Exception:
+                    try:
+                        await conn.close()
+                    except Exception:
+                        pass
+                    continue
+            return _PooledLease(conn, loop, sem)
+        conn = await _raw_connect()
+        return _PooledLease(conn, loop, sem)
+    except Exception:
+        sem.release()
+        raise
+
+
+async def connect():
+    """Return an async context manager yielding a Postgres AsyncConnection."""
+    loop = asyncio.get_running_loop()
+    if _pool_loop is loop and _pool_sem is not None:
+        return await _acquire_pooled(loop, _pool_sem)
+    return await _raw_connect()
+
+
+async def purge_expired(conn: AsyncConnection) -> None:
+    """Drop stale rate-limit events, expired sessions, and old auth tokens."""
+    # ponytail: inline purge on boot + hourly opportunistic pass. Move to a cron under real volume.
+    await conn.execute("DELETE FROM rate_events WHERE at < now() - interval '1 day'")
+    await conn.execute("DELETE FROM sessions WHERE expires_at <= now()")
+    await conn.execute(
+        "DELETE FROM auth_tokens WHERE expires_at < now() - interval '1 day' OR used_at < now() - interval '1 day'"
+    )
 
 
 async def init_schema() -> None:
     sql = (Path(__file__).parent / "schema.sql").read_text()
-    async with await connect() as conn:
-        for statement in sql.split(";"):
-            stmt = statement.strip()
-            if stmt:
-                await conn.execute(stmt)
-        # ponytail: one-shot purge. Move to a cron if rate_events volume grows.
-        await conn.execute("DELETE FROM rate_events WHERE at < now() - interval '1 day'")
-        await conn.commit()
+    last_err: OperationalError | None = None
+    for attempt in range(2):
+        try:
+            async with await connect() as conn:
+                for statement in sql.split(";"):
+                    stmt = statement.strip()
+                    if stmt:
+                        await conn.execute(stmt)
+                await purge_expired(conn)
+                await conn.commit()
+            return
+        except OperationalError as exc:
+            last_err = exc
+            if attempt == 0:
+                await asyncio.sleep(1.0)
+    if last_err is not None:
+        raise last_err
 
 
 _OWNED = {

@@ -28,6 +28,7 @@ class Settings:
     smtp_password: str = field(repr=False)
     smtp_from: str
     smtp_starttls: bool
+    static_dir: str = ""
 
     @property
     def hosted(self) -> bool:
@@ -71,7 +72,7 @@ def load_settings() -> Settings:
     if not secret:
         secret = secrets.token_urlsafe(48)
         log.warning("TIDYAI_SESSION_SECRET unset; using a per-process secret. Google sign-in state resets on restart.")
-    return Settings(
+    cfg = Settings(
         egress=egress,
         public_url=public_url,
         app_origins=origins,
@@ -84,7 +85,11 @@ def load_settings() -> Settings:
         smtp_password=os.environ.get("SMTP_PASSWORD", ""),
         smtp_from=os.environ.get("SMTP_FROM", "").strip(),
         smtp_starttls=os.environ.get("SMTP_STARTTLS", "1").strip() != "0",
+        static_dir=os.environ.get("TIDYAI_STATIC_DIR", "").strip(),
     )
+    if cfg.hosted and not cfg.smtp_enabled and not cfg.google_enabled:
+        log.warning("Hosted mode has neither SMTP nor Google OAuth configured; new users cannot sign up.")
+    return cfg
 
 
 settings = load_settings()

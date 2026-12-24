@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import re
 import secrets
@@ -80,14 +81,17 @@ def verify_password(stored: str | None, password: str) -> bool:
         return False
 
 
-# Argon2 is ~19 MiB and tens of ms per call. Off the event loop, the default thread
-# pool also caps how many run at once.
+# Argon2 is ~19 MiB and tens of ms per call. Dedicated 2-thread pool caps peak RAM
+# (~38 MiB) on 512 MiB free containers and keeps the default executor free for SMTP.
+_argon2_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="argon2")
+
+
 async def hash_password_async(password: str) -> str:
-    return await asyncio.to_thread(hash_password, password)
+    return await asyncio.get_running_loop().run_in_executor(_argon2_pool, hash_password, password)
 
 
 async def verify_password_async(stored: str | None, password: str) -> bool:
-    return await asyncio.to_thread(verify_password, stored, password)
+    return await asyncio.get_running_loop().run_in_executor(_argon2_pool, verify_password, stored, password)
 
 
 def needs_rehash(stored: str) -> bool:

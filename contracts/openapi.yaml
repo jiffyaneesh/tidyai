@@ -4,13 +4,12 @@ info:
   version: 0.3.1
   description: |
     Live contract. Accounts follow docs/research/14-accounts-auth.md.
-    Provider keys travel on X-Provider-Key, never in a JSON body.
-    Flashcards are not in this version.
+    Provider keys travel on X-Provider-Key (and optional X-Embedding-Key), never in a JSON body.
 
     Auth is an opaque session cookie (__Host-tidyai_session over https,
     tidyai_session on local http). Every POST, PATCH, PUT, DELETE needs
     X-Tidyai-Csrf: 1 and an allowed Origin, or the guard answers 403 bad_origin.
-    Project, chat, page, and block routes need a session (401 without one)
+    Project, chat, page, block, and card routes need a session (401 without one)
     and answer 404 for ids the user does not own, same as for missing ids.
     Errors are {code, message}. Signup, forgot, and resend always answer 202
     so they do not reveal whether an email has an account.
@@ -18,7 +17,7 @@ info:
     Cache-Control: no-store. There is no generated /docs or /openapi.json.
 
     POST /v1/chats/{chatId}/turns is text/event-stream:
-    text, status, notes (JSON list of page ids), error ({code, message}), done.
+    text, status, citations, notes (JSON list of page ids), cards ({count}), error ({code, message}), done.
 servers:
   - url: http://127.0.0.1:8000
 paths:
@@ -27,7 +26,7 @@ paths:
       operationId: health
       responses:
         "200":
-          description: Process is up. db is ok or down.
+          description: Process and database are healthy.
           content:
             application/json:
               schema:
@@ -39,19 +38,23 @@ paths:
                   db:
                     type: string
                     enum: [ok, down]
+        "503":
+          description: Database is unreachable.
   /v1/auth/config:
     get:
       operationId: authConfig
       responses:
         "200":
-          description: Sign-in options the server supports
+          description: Sign-in options and egress mode the server supports
           content:
             application/json:
               schema:
                 type: object
-                required: [googleEnabled, passwordMin, passwordMax]
+                required: [googleEnabled, hosted, passwordMin, passwordMax]
                 properties:
                   googleEnabled:
+                    type: boolean
+                  hosted:
                     type: boolean
                   passwordMin:
                     type: integer

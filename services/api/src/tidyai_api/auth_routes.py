@@ -178,7 +178,12 @@ async def current_user(ctx: SessionContext = Depends(session_context)) -> str:
 
 @router.get("/v1/auth/config")
 async def auth_config():
-    return {"googleEnabled": settings.google_enabled, "passwordMin": PASSWORD_MIN, "passwordMax": PASSWORD_MAX}
+    return {
+        "googleEnabled": settings.google_enabled,
+        "hosted": settings.hosted,
+        "passwordMin": PASSWORD_MIN,
+        "passwordMax": PASSWORD_MAX,
+    }
 
 
 @router.post("/v1/auth/signup", status_code=202)

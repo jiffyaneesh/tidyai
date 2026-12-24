@@ -49,16 +49,31 @@ async def _deliver(to: str, subject: str, body: str) -> None:
         # Local dev sink. Contains the link on purpose so sign-up works without SMTP.
         log.warning("DEV MAIL to %s | %s\n%s", to, subject, body)
         return
-    try:
-        await asyncio.to_thread(_send_sync, to, subject, body)
-    except (OSError, smtplib.SMTPException) as exc:
-        log.error("Mail %r failed: %s", subject, type(exc).__name__)
+    for attempt in range(2):
+        try:
+            await asyncio.to_thread(_send_sync, to, subject, body)
+            return
+        except (OSError, smtplib.SMTPException) as exc:
+            if attempt == 0:
+                await asyncio.sleep(1.5)
+                continue
+            log.error("Mail %r failed: %s", subject, type(exc).__name__)
 
 
 def send(to: str, subject: str, body: str) -> None:
     task = asyncio.get_running_loop().create_task(_deliver(to, subject, body))
     _pending.add(task)
     task.add_done_callback(_pending.discard)
+
+
+async def drain(timeout: float = 5.0) -> None:
+    """Wait briefly for in-flight mail tasks on process shutdown."""
+    if not _pending:
+        return
+    done, pending = await asyncio.wait(list(_pending), timeout=timeout)
+    _ = done
+    for task in pending:
+        task.cancel()
 
 
 def link(path: str, token: str) -> str:

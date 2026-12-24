@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import time
 from contextlib import asynccontextmanager
 from typing import Literal
 from uuid import uuid4
@@ -42,7 +44,7 @@ from tidyai_agent.stream import (
 )
 from tidyai_agent.turn import route_turn
 from tidyai_agent.websearch import format_web_hits, native_web_search, rewrite_search_query, search_web
-from tidyai_api import db
+from tidyai_api import db, mailer
 from tidyai_api.auth_routes import AuthError, current_user
 from tidyai_api.auth_routes import router as auth_router
 from tidyai_api.config import settings
@@ -50,16 +52,33 @@ from tidyai_api.security import HttpHardening, OriginGuard
 
 configure_egress(allow_private=not settings.hosted)
 log = logging.getLogger("tidyai.turn")
+_schema_lock = asyncio.Lock()
+_PURGE_INTERVAL = 3600.0
+
+
+async def _ensure_schema(app: FastAPI) -> None:
+    if app.state.schema_ready:
+        return
+    async with _schema_lock:
+        if app.state.schema_ready:
+            return
+        await db.init_schema()
+        app.state.schema_ready = True
+        app.state.last_purge = time.monotonic()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.db_ok = False
+    app.state.schema_ready = False
+    app.state.last_purge = 0.0
+    db.open_pool()
     try:
-        await db.init_schema()
-        app.state.db_ok = True
+        await _ensure_schema(app)
     except OperationalError:
-        app.state.db_ok = False
+        log.warning("Database unavailable at startup; will initialize schema when it comes up.")
     yield
+    await mailer.drain()
+    await db.close_pool()
 
 
 # contracts/openapi.yaml is the contract; the generated docs are only attack surface.
@@ -173,15 +192,18 @@ def db_down() -> JSONResponse:
 
 
 @app.get("/health")
-async def health() -> dict[str, str]:
-    if not app.state.db_ok:
-        return {"status": "ok", "db": "down"}
+async def health():
     try:
+        await _ensure_schema(app)
         async with await db.connect() as conn:
             await conn.execute("SELECT 1")
+            if time.monotonic() - getattr(app.state, "last_purge", 0.0) > _PURGE_INTERVAL:
+                await db.purge_expired(conn)
+                await conn.commit()
+                app.state.last_purge = time.monotonic()
         return {"status": "ok", "db": "ok"}
     except OperationalError:
-        return {"status": "ok", "db": "down"}
+        return JSONResponse({"status": "degraded", "db": "down"}, status_code=503)
 
 
 @app.get("/v1/projects")
