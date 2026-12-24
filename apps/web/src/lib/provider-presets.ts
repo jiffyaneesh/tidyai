@@ -7,6 +7,7 @@ export type ProviderPreset = {
   baseUrl: string;
   models: string[];
   embeddingModel?: string;
+  localOnly?: boolean;
 };
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
@@ -39,6 +40,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     protocol: "openai_chat",
     baseUrl: "http://127.0.0.1:11434/v1",
     models: ["llama3.2", "mistral", "qwen2.5"],
+    localOnly: true,
   },
   {
     id: "custom",

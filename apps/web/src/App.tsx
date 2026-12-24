@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactElement } from "react";
 import {
   BookOpen,
   Check,
@@ -40,7 +40,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { ChatList } from "@/components/chat-list";
 import { ResizeHandle } from "@/components/resize-handle";
 import { chatBubble, pageShell } from "@/lib/page-shell";
-import { composerBlockReason, friendlyError } from "@/lib/errors";
+import { composerBlockReason, DB_DOWN_COPY, friendlyError } from "@/lib/errors";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { loadChatOrder, sortChats } from "@/lib/chat-order";
 import {
   NOTES_WIDTH_DEFAULT,
@@ -80,10 +81,11 @@ import {
 import { loadStudyMode, saveStudyMode, type StudyMode } from "./lib/study-mode";
 import { bumpStudyStat, loadStudyStats, type StudyStats } from "./lib/study-stats";
 import { useAuth } from "./auth/auth";
-import { ReviewCards } from "./components/review-cards";
-import { NotesEditor } from "./notes-editor";
-import { Settings } from "./Settings";
 import { loadActiveId, loadProfiles, saveActiveId, saveProfiles, type Profile } from "./vault";
+
+const NotesEditor = lazy(() => import("./notes-editor").then((m) => ({ default: m.NotesEditor })));
+const ReviewCards = lazy(() => import("./components/review-cards").then((m) => ({ default: m.ReviewCards })));
+const Settings = lazy(() => import("./Settings").then((m) => ({ default: m.Settings })));
 
 type Citation = { sourceType?: string; sourceId?: string; snippet?: string };
 
@@ -205,9 +207,7 @@ export function App() {
         const down = body.db !== "ok";
         setDbDown(down);
         if (down && !dbDownRef.current) {
-          toast.error("Database is not running.", {
-            description: "Start it with docker compose up -d, then Retry.",
-          });
+          toast.error(DB_DOWN_COPY);
         }
         dbDownRef.current = down;
       })
@@ -380,7 +380,7 @@ export function App() {
       setDbDown(down);
       dbDownRef.current = down;
       if (down) {
-        toast.error("Database is still down.", { description: "Run docker compose up -d." });
+        toast.error(DB_DOWN_COPY);
       } else {
         toast.success("Database is back.");
       }
@@ -429,7 +429,7 @@ export function App() {
       return;
     }
     if (dbDown) {
-      toast.error("Database is down. Start Postgres, then retry.");
+      toast.error(DB_DOWN_COPY);
       return;
     }
     try {
@@ -453,7 +453,7 @@ export function App() {
   async function onCreateChat(forProjectId = projectId) {
     if (!forProjectId || busy) return;
     if (dbDown) {
-      toast.error("Database is down. Start Postgres, then retry.");
+      toast.error(DB_DOWN_COPY);
       return;
     }
     try {
@@ -1028,7 +1028,7 @@ export function App() {
                   )}
                   {dbDown && (
                     <div className="flex items-center justify-between gap-3 rounded-[11px] border border-warning/40 bg-warning/10 px-4 py-3 text-[0.8125rem]" role="alert">
-                      <span>Database is not running. Start it with docker compose up -d.</span>
+                      <span>{DB_DOWN_COPY}</span>
                       <Button type="button" size="sm" variant="outline" onClick={() => void reloadHealth()}>
                         Retry
                       </Button>
@@ -1278,19 +1278,29 @@ export function App() {
                   </div>
                 )}
                 {projectId && pageId ? (
-                  <NotesEditor
-                    key={pageId}
-                    projectId={projectId}
-                    pageId={pageId}
-                    blocks={blocks}
-                    revision={notesRevision}
-                    onDirty={() => setNotesDirty(true)}
-                    onSaved={(saved) => {
-                      setBlocks(saved);
-                      setNotesDirty(false);
-                    }}
-                    onSave={(pid, pidPage, next) => putPageBlocks(pid, pidPage, next)}
-                  />
+                  <ErrorBoundary compact title="Notes editor hit an error">
+                    <Suspense
+                      fallback={
+                        <div className="flex flex-1 items-center justify-center p-6 text-xs text-muted-foreground">
+                          Loading notebook…
+                        </div>
+                      }
+                    >
+                      <NotesEditor
+                        key={pageId}
+                        projectId={projectId}
+                        pageId={pageId}
+                        blocks={blocks}
+                        revision={notesRevision}
+                        onDirty={() => setNotesDirty(true)}
+                        onSaved={(saved) => {
+                          setBlocks(saved);
+                          setNotesDirty(false);
+                        }}
+                        onSave={(pid, pidPage, next) => putPageBlocks(pid, pidPage, next)}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
                 ) : (
                   <div className="px-4 py-8 text-center">
                     <FileText className="mx-auto mb-2 size-5 text-muted-foreground" aria-hidden />
@@ -1338,10 +1348,14 @@ export function App() {
         </Dialog>
 
         {settingsOpen && (
-          <Settings profiles={profiles} activeId={activeId} onClose={() => setSettingsOpen(false)} onChange={changeProfiles} />
+          <Suspense fallback={null}>
+            <Settings profiles={profiles} activeId={activeId} onClose={() => setSettingsOpen(false)} onChange={changeProfiles} />
+          </Suspense>
         )}
         {reviewOpen && projectId && (
-          <ReviewCards projectId={projectId} open={reviewOpen} onClose={() => setReviewOpen(false)} />
+          <Suspense fallback={null}>
+            <ReviewCards projectId={projectId} open={reviewOpen} onClose={() => setReviewOpen(false)} />
+          </Suspense>
         )}
       </div>
     </TooltipProvider>

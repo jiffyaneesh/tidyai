@@ -71,7 +71,12 @@ export type User = {
   providers: string[];
   createdAt: string;
 };
-export type AuthConfig = { googleEnabled: boolean; passwordMin: number; passwordMax: number };
+export type AuthConfig = {
+  googleEnabled: boolean;
+  hosted?: boolean;
+  passwordMin: number;
+  passwordMax: number;
+};
 export type SessionInfo = {
   id: string;
   current: boolean;

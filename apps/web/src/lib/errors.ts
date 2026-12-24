@@ -1,11 +1,18 @@
 /** Map raw failures to one short sentence the student can act on. */
 
-const NETWORK =
-  "Could not reach the local API. Start it with uvicorn on port 8000, then retry.";
+const IS_DEV = import.meta.env.DEV;
+
+const NETWORK = IS_DEV
+  ? "Could not reach the local API. Start it with uvicorn on port 8000, then retry."
+  : "Could not reach tidyai. The server may be waking up — wait a few seconds and retry.";
+
+export const DB_DOWN_COPY = IS_DEV
+  ? "Database is not running. Start it with docker compose up -d."
+  : "The database is temporarily unavailable. Wait a moment and click Retry.";
 
 const FRIENDLY: Array<{ test: RegExp; message: string }> = [
   { test: /failed to fetch|networkerror|load failed|fetch/i, message: NETWORK },
-  { test: /db_down|database is not running/i, message: "Database is not running. Start it with docker compose up -d." },
+  { test: /db_down|database is not running/i, message: DB_DOWN_COPY },
   { test: /missing_key|provider key|add a provider key/i, message: "Add a provider API key in Settings before you send." },
   { test: /bad_model|model id is missing/i, message: "Pick a model in Settings. The current profile has none." },
   { test: /bad_protocol/i, message: "That provider protocol is not supported. Use OpenAI-compatible or Gemini." },
@@ -48,7 +55,7 @@ export function composerBlockReason(input: {
   busy: boolean;
   draftEmpty: boolean;
 }): string | null {
-  if (input.dbDown) return "Database is down. Start Postgres, then Retry.";
+  if (input.dbDown) return IS_DEV ? "Database is down. Start Postgres, then Retry." : "Database is temporarily unavailable. Retry in a moment.";
   if (!input.hasProvider) return "Add a provider in Settings to send.";
   if (!input.hasChat) return "Open or create a chat first.";
   if (input.busy) return "Wait for this turn to finish, or Stop.";

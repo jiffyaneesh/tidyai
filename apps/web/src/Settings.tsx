@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "./auth/auth";
 import { PROVIDER_PRESETS, presetById } from "./lib/provider-presets";
 import { profileError, type Profile } from "./vault";
 
@@ -47,6 +48,11 @@ export function Settings({
   const [advanced, setAdvanced] = useState(false);
   const [error, setError] = useState("");
 
+  const { config } = useAuth();
+  const hosted = Boolean(config.hosted);
+  const availablePresets = hosted
+    ? PROVIDER_PRESETS.filter((item) => !item.localOnly || item.id === presetId)
+    : PROVIDER_PRESETS;
   const preset = presetById(presetId);
   const modelInList = preset.models.includes(draft.model);
 
@@ -188,7 +194,7 @@ export function Settings({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)]">
-                  {PROVIDER_PRESETS.map((item) => (
+                  {availablePresets.map((item) => (
                     <DropdownMenuItem key={item.id} onSelect={() => applyPreset(item.id)}>
                       {presetId === item.id && <Check />}
                       {item.label}
@@ -205,6 +211,11 @@ export function Settings({
                   placeholder="https://api.example.com/v1"
                   onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })}
                 />
+                {hosted && (
+                  <p className="text-[0.68rem] text-muted-foreground">
+                    Hosted mode requires a public https:// endpoint on port 443.
+                  </p>
+                )}
               </Field>
             )}
             <Field label="Model">
