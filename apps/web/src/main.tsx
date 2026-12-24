@@ -8,6 +8,7 @@ import { ErrorBoundary } from "./components/error-boundary";
 import "./globals.css";
 
 const App = lazy(() => import("./App").then((m) => ({ default: m.App })));
+const LandingPage = lazy(() => import("./LandingPage").then((m) => ({ default: m.LandingPage })));
 const AccountLayout = lazy(() => import("./account/pages").then((m) => ({ default: m.AccountLayout })));
 const ProfilePage = lazy(() => import("./account/pages").then((m) => ({ default: m.ProfilePage })));
 const SettingsPage = lazy(() => import("./account/pages").then((m) => ({ default: m.SettingsPage })));
@@ -22,8 +23,15 @@ function LoadingDot() {
 
 function Home() {
   const { status } = useAuth();
-  if (status === "loading") return null;
-  return <Navigate to={status === "signed-in" ? "/app" : "/login"} replace />;
+  if (status === "loading") return <LoadingDot />;
+  if (status === "signed-in") return <Navigate to="/app" replace />;
+  return (
+    <Suspense fallback={<LoadingDot />}>
+      <PageTransition>
+        <LandingPage />
+      </PageTransition>
+    </Suspense>
+  );
 }
 
 function Auth({ children, publicOnly = true }: { children: ReactNode; publicOnly?: boolean }) {
