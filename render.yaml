@@ -1,0 +1,32 @@
+# Render Blueprint for $0 deployment (Render Free Web Service + Neon Free Postgres).
+# Import repo in Render -> Blueprints, then fill the sync:false secrets.
+services:
+  - type: web
+    name: tidyai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: TIDYAI_EGRESS
+        value: hosted
+      - key: TIDYAI_PUBLIC_URL
+        sync: false # e.g. https://tidyai.onrender.com (no trailing slash)
+      - key: TIDYAI_SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false # Neon pooled URL with ?sslmode=require
+      - key: SMTP_HOST
+        sync: false # e.g. smtp-relay.brevo.com or smtp.resend.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false # e.g. tidyai <no-reply@yourdomain.com>
+      - key: GOOGLE_CLIENT_ID
+        sync: false # Optional: enables Continue with Google
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
