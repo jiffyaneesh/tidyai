@@ -106,7 +106,14 @@ class DeleteAccountIn(BaseModel):
 
 
 def client_ip(request: Request) -> str:
-    # Behind a proxy, run uvicorn with --proxy-headers and --forwarded-allow-ips so this is the real client.
+    # Behind a reverse proxy (Render/Koyeb), read from the right of X-Forwarded-For so a
+    # client-supplied leftmost entry cannot spoof per-IP rate limits.
+    hops = settings.trust_proxy_hops
+    if hops > 0:
+        xff = request.headers.get("x-forwarded-for", "")
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        if parts:
+            return parts[-min(hops, len(parts))]
     return request.client.host if request.client else "unknown"
 
 

@@ -29,6 +29,7 @@ class Settings:
     smtp_from: str
     smtp_starttls: bool
     static_dir: str = ""
+    trust_proxy_hops: int = 0
 
     @property
     def hosted(self) -> bool:
@@ -86,6 +87,10 @@ def load_settings() -> Settings:
         smtp_from=os.environ.get("SMTP_FROM", "").strip(),
         smtp_starttls=os.environ.get("SMTP_STARTTLS", "1").strip() != "0",
         static_dir=os.environ.get("TIDYAI_STATIC_DIR", "").strip(),
+        trust_proxy_hops=max(
+            0,
+            int(os.environ.get("TIDYAI_TRUST_PROXY_HOPS", "1" if egress == "hosted" else "0") or 0),
+        ),
     )
     if cfg.hosted and not cfg.smtp_enabled and not cfg.google_enabled:
         log.warning("Hosted mode has neither SMTP nor Google OAuth configured; new users cannot sign up.")

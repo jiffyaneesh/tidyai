@@ -75,5 +75,28 @@ class HostedAppTest(unittest.TestCase):
         self.assertEqual(rec.args[2], "/api/v1/auth/google/callback")
 
 
+class ClientIpTest(unittest.TestCase):
+    def _req(self, xff: str = "", host: str = "10.0.0.1"):
+        from types import SimpleNamespace
+        headers = {"x-forwarded-for": xff} if xff else {}
+        return SimpleNamespace(headers=headers, client=SimpleNamespace(host=host))
+
+    def test_rightmost_entry_blocks_client_spoofing(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from tidyai_api import auth_routes
+        with patch.object(auth_routes, "settings", replace(auth_routes.settings, trust_proxy_hops=1)):
+            self.assertEqual(auth_routes.client_ip(self._req("1.2.3.4, 203.0.113.9")), "203.0.113.9")
+        with patch.object(auth_routes, "settings", replace(auth_routes.settings, trust_proxy_hops=2)):
+            self.assertEqual(auth_routes.client_ip(self._req("1.2.3.4, 203.0.113.9, 10.0.0.5")), "203.0.113.9")
+
+    def test_zero_hops_ignores_xff(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from tidyai_api import auth_routes
+        with patch.object(auth_routes, "settings", replace(auth_routes.settings, trust_proxy_hops=0)):
+            self.assertEqual(auth_routes.client_ip(self._req("1.2.3.4", host="127.0.0.1")), "127.0.0.1")
+
+
 if __name__ == "__main__":
     unittest.main()
