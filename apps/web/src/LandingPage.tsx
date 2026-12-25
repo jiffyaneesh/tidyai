@@ -161,14 +161,16 @@ function HeroBlueprint() {
 
   if (!imgFailed) {
     return (
-      <img
-        src="/art/hero-blueprint.webp"
-        alt=""
-        fetchPriority="high"
-        decoding="async"
-        onError={() => setImgFailed(true)}
-        className="pointer-events-none absolute inset-0 size-full select-none object-cover opacity-90 mix-blend-multiply dark:opacity-25 dark:mix-blend-screen"
-      />
+      <div className="relative mt-10 overflow-hidden border border-border/70 bg-background min-[960px]:mt-12">
+        <img
+          src="/art/hero-blueprint.webp"
+          alt="Technical blueprint showing chat nodes passing through an optical lens into a structured notebook block tree"
+          fetchPriority="high"
+          decoding="async"
+          onError={() => setImgFailed(true)}
+          className="block w-full select-none object-contain mix-blend-multiply dark:invert dark:mix-blend-screen"
+        />
+      </div>
     );
   }
 
@@ -733,66 +735,73 @@ export function LandingPage() {
         {/* Band 01: Architectural Hero (Mistral geometry + Hacktron blueprint + Fortino tight grotesque) */}
         <section
           id="hero"
-          className="relative overflow-hidden border-b border-border px-6 pb-28 pt-16 min-[760px]:px-12 min-[960px]:pb-36 min-[960px]:pt-24"
+          className="relative overflow-hidden border-b border-border px-6 pb-20 pt-14 min-[760px]:px-12 min-[960px]:pb-24 min-[960px]:pt-20"
         >
           <GridNodes position="bottom" />
-          <HeroBlueprint />
 
           {/* Mistral-inspired stepped geometric blocks anchored to bottom-left */}
           <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 hidden items-end min-[760px]:flex">
             <div className="flex flex-col">
-              <div className="size-12 bg-secondary" />
-              <div className="size-12 bg-accent" />
+              <div className="size-10 bg-secondary" />
+              <div className="size-10 bg-accent" />
             </div>
-            <div className="size-12 bg-[var(--lilac)]" />
-            <div className="size-6 bg-foreground" />
+            <div className="size-10 bg-[var(--lilac)]" />
+            <div className="size-5 bg-foreground" />
           </div>
 
           {/* Stepped geometric blocks + rotated diamond anchored to bottom-right */}
           <div aria-hidden className="pointer-events-none absolute bottom-0 right-0 hidden items-end min-[900px]:flex">
-            <div className="mb-3 mr-3 size-9 rotate-45 bg-[var(--lilac)]" />
-            <div className="size-12 bg-foreground" />
+            <div className="mb-2 mr-2 size-8 rotate-45 bg-[var(--lilac)]" />
+            <div className="size-10 bg-foreground" />
             <div className="flex flex-col items-center">
-              <div className="mb-2 size-9 rotate-45 bg-accent" />
-              <div className="size-14 bg-secondary" />
-              <div className="size-14 bg-accent" />
+              <div className="mb-1.5 size-8 rotate-45 bg-accent" />
+              <div className="size-12 bg-secondary" />
+              <div className="size-12 bg-accent" />
             </div>
           </div>
 
-          <div className="relative z-10 max-w-[760px]">
-            <div className="inline-flex items-center gap-2 border border-border bg-card/90 px-3 py-1 font-mono text-[0.6875rem] text-muted-foreground">
-              <span className="size-1.5 bg-accent" aria-hidden />
-              <span>BYOK STUDY WORKSPACE // POSTGRES BLOCK TREE</span>
+          <div className="relative z-10 grid items-end gap-8 min-[900px]:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+            <div>
+              <div className="inline-flex items-center gap-2 border border-border bg-card/90 px-3 py-1 font-mono text-[0.6875rem] text-muted-foreground">
+                <span className="size-1.5 bg-accent" aria-hidden />
+                <span>BYOK STUDY WORKSPACE // POSTGRES BLOCK TREE</span>
+              </div>
+
+              <h1 className="mt-6 font-sans text-[clamp(2.85rem,6vw,4.9rem)] font-bold leading-[0.95] tracking-[-0.045em] text-foreground">
+                Chat fades.
+                <br />
+                Structured
+                <InlineBlockGlyph />
+                notes stay.
+              </h1>
             </div>
 
-            <h1 className="mt-7 font-sans text-[clamp(2.85rem,6.4vw,5.15rem)] font-bold leading-[0.95] tracking-[-0.045em] text-foreground">
-              Chat fades.
-              <br />
-              Structured
-              <InlineBlockGlyph />
-              notes stay.
-            </h1>
+            <div className="flex flex-col items-start min-[900px]:pb-1">
+              <p className="max-w-[44ch] text-[1rem] leading-[1.6] text-muted-foreground min-[760px]:text-[1.0625rem]">
+                Every study conversation updates an editable block notebook beside you—then turns your pages into FSRS spaced-repetition drills on your own API key.
+              </p>
 
-            <p className="mt-7 max-w-[48ch] text-[1.0625rem] leading-[1.6] text-muted-foreground min-[760px]:text-[1.125rem]">
-              Every study conversation updates an editable block notebook beside you—then turns your pages into FSRS spaced-repetition drills on your own API key.
-            </p>
-
-            <div className="mt-9 flex flex-wrap items-center gap-3">
-              <Link
-                to="/signup"
-                className="inline-flex items-center gap-2.5 bg-accent px-6 py-3.5 text-[0.9375rem] font-semibold text-accent-foreground transition-opacity hover:opacity-92"
-              >
-                <span>Start studying</span>
-                <ArrowUpRight className="size-4" aria-hidden />
-              </Link>
-              <Link
-                to="/login"
-                className="inline-flex items-center gap-2 border border-border bg-card px-6 py-3.5 text-[0.9375rem] font-medium text-foreground transition-colors hover:border-foreground"
-              >
-                <span>Sign in</span>
-                <span className="font-mono text-[0.75rem] text-muted-foreground">[S]</span>
-              </Link>
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Link
+                  to="/signup"
+                  className="inline-flex items-center gap-2.5 bg-accent px-6 py-3 text-[0.9375rem] font-semibold text-accent-foreground transition-opacity hover:opacity-92"
+                >
+                  <span>Start studying</span>
+                  <ArrowUpRight className="size-4" aria-hidden />
+                </Link>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center gap-2 border border-border bg-card px-6 py-3 text-[0.9375rem] font-medium text-foreground transition-colors hover:border-foreground"
+                >
+                  <span>Sign in</span>
+                  <span className="font-mono text-[0.75rem] text-muted-foreground">[S]</span>
+                </Link>
+              </div>
             </div>
+          </div>
+
+          <div className="relative z-10">
+            <HeroBlueprint />
           </div>
         </section>
 
